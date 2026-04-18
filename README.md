@@ -1,9 +1,9 @@
 ## prisma-error-handling-global-error-handling-prisma-prisma-error
 
 ```jsx
-
 import type { Request, Response, NextFunction } from "express";
-import { Prisma } from "../../generated/prisma/client";
+import { Prisma } from "../../prisma/generated/prisma/client";
+// import { Prisma } from "../../generated/prisma/client";
 
 export const globalErrorHandler = (
     err: any,
@@ -122,10 +122,39 @@ export const globalErrorHandler = (
     // 🟠 2. PRISMA VALIDATION ERROR
     // =====================================================
     if (err instanceof Prisma.PrismaClientValidationError) {
+
+        const message = err.message;
+
+        // ============================
+        // 1. FIELD EXTRACTION
+        // ============================
+        const fieldMatch =
+            message.match(/Argument\s+`?(\w+)`?\s+is\s+missing/i) ||
+            message.match(/Argument\s+`?(\w+)`?/i) ||
+            message.match(/field\s+`?(\w+)`?/i);
+
+        const field = fieldMatch?.[1] || "unknown_field";
+
+        // ============================
+        // 2. REASON EXTRACTION
+        // ============================
+        let reason = "unknown";
+
+        if (/is missing/i.test(message)) {
+            reason = "missing";
+        } else if (/invalid/i.test(message)) {
+            reason = "invalid";
+        } else if (/expected/i.test(message)) {
+            reason = "wrong_type";
+        }
+        const combinedMessage = `${field} is ${reason}`;
         return res.status(400).json({
             success: false,
             type: "PRISMA_VALIDATION_ERROR",
-            message: err.message,
+            field,
+            reason,   // 🔥 THIS IS WHAT YOU WANTED
+            message,
+            combinedMessage,
         });
     }
 
@@ -161,5 +190,9 @@ export const globalErrorHandler = (
         type: "INTERNAL_SERVER_ERROR",
         message: err?.message || "Something went wrong",
     });
-};
+};// helper (VERY IMPORTANT)
+function extractFromBackticks(text: string) {
+    const match = text.match(/`([^`]+)`/);
+    return match?.[1];
+}
 ```
